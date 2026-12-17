@@ -1,8 +1,9 @@
 # AlexDemo 64k · From Noise to Order
 
-**Stufe 1 von 4** prüft Fenster, Metal und Audioausgabe auf dem Apple-Silicon-Mac.
-Der aktuelle Build enthält ein Testbild und zwei kurze Prüftöne. Musik, die
-animierten Szenen und die exakte Dateigröße folgen in den nächsten Stufen.
+**Stand nach Stufe 3** · Eine Minute Musik und Echtzeitgrafik für Apple Silicon.
+Aus einem unruhigen Partikelstrom entstehen ein Knoten, eine rotierende Kugel
+und sieben Schleifen. Im Schlussakkord bilden dieselben Partikel „Alex“.
+64 KiB sind der Zielwert. Der aktuelle Build darf darüber liegen.
 
 ## Bauen und starten
 
@@ -15,16 +16,39 @@ ausführen. Der Build benötigt keine Downloads.
 ./alexdemo-64k
 ```
 
-Das randlose Fenster füllt den Hauptbildschirm. Der helle Strich wandert in
-60 Sekunden über die Skala. Zu Beginn erklingt links ein leiser Ton mit
-440 Hz, dann rechts einer mit 660 Hz. Anschließend bleibt der Ton aus.
-**Escape** beendet den Test jederzeit. Nach einer Minute schließt sich das
-Fenster automatisch.
+Das randlose Fenster füllt den Hauptbildschirm. **Escape** beendet die Demo
+jederzeit. Nach 60 Sekunden schließt sie sich automatisch.
 
-## Technik
+Für eine Hörprobe ohne Vollbild erzeugt `/usr/bin/make preview` die Datei
+`/tmp/alexdemo/alexdemo-64k.wav` in Stereo mit 48 kHz und 16 Bit. Dieser
+optionale Export verwendet denselben Synthesizer wie die Demo. Die Demo
+selbst braucht nur die ausführbare Datei.
 
-[src/main.m](src/main.m) enthält das AppKit-Fenster, einen eingebetteten
-Metal-Shader und einen Audio-Unit-Callback für Stereo mit 48 kHz. Ein
-Display-Link steuert die Bildausgabe, ein unabhängiger Timer das Ende.
-Das Makefile baut ein natives arm64-Mach-O, signiert es ad hoc und prüft
-die Signatur. Es werden keine externen Medien oder Shaderdateien benötigt.
+## Quellcode
+
+In VS Code den Projektordner öffnen. Nach Änderungen baut `make` das
+arm64-Mach-O neu, signiert es ad hoc und prüft die Signatur.
+
+| Datei | Aufgabe |
+| --- | --- |
+| [src/main.m](src/main.m) | Objective-C für das AppKit-Fenster, den Core-Audio-Callback und den zeitlichen Abgleich von Ton und Bild |
+| [src/music.c](src/music.c) | C für die Synthese von 32 Takten bei 128 BPM, Stereodelay, Hall und Steuersignale für die Grafik |
+| [src/scene.m](src/scene.m) | Objective-C für die Metal-Pipeline und die Leuchteffekte |
+| [src/scene.metal](src/scene.metal) | Metal Shading Language für 196.608 Partikel, Licht, Kameraprojektion und die Buchstabenbahnen |
+
+Beim Start entsteht die gesamte Musik im Arbeitsspeicher. Die Grafik reagiert
+auf die Einsätze von Kick, Snare, gezupften Tönen und Melodie. Der Compiler
+bettet den Shader mit C23 `#embed` ein. Die Demo liest keine Medien, Schriften
+oder Shader vom Datenträger.
+
+## Herkunft und Lizenz
+
+Prompt und Aufgabenidee stammen von
+[TheMorpheus407](https://github.com/TheMorpheus407) (Cedric Mössner, The Morpheus)
+aus dem Projekt
+[morphdemo-benchmark](https://github.com/TheMorpheus407/morphdemo-benchmark).
+[Spec.md](Spec.md) ist eine für macOS und eine einzelne 64k-Demo angepasste
+Fassung der dortigen Spezifikation.
+
+AlexDemo steht unter der [MIT-Lizenz](LICENSE). Für die übernommenen Teile aus
+MorphDemo gilt deren [MIT-Lizenz](LICENSE-MorphDemo).

@@ -5,17 +5,26 @@
 #import <AudioToolbox/AudioToolbox.h>
 #include "scene.h"
 #include <stdatomic.h>
+#include <mach/mach_time.h>
+#include <math.h>
 #include "music.h"
 
 static AudioUnit output;
 static atomic_uint audioFrames;
+static _Atomic double songStart;
+static double secondsPerTick;
 
 // The output thread only copies interleaved stereo frames from the finished mix.
 static OSStatus play(void *context, AudioUnitRenderActionFlags *flags,
                      const AudioTimeStamp *stamp, UInt32 bus, UInt32 count,
                      AudioBufferList *buffers) {
-    (void)context; (void)flags; (void)stamp; (void)bus;
+    (void)context; (void)flags; (void)bus;
     unsigned frame = atomic_load_explicit(&audioFrames, memory_order_relaxed);
+    // Both the audio presentation timestamp and CADisplayLink use host time.
+    if (stamp && (stamp->mFlags & kAudioTimeStampHostTimeValid)) {
+        double origin = stamp->mHostTime * secondsPerTick - (double)frame / sampleRate;
+        atomic_store_explicit(&songStart, origin, memory_order_relaxed);
+    }
     readMusic(buffers->mBuffers[0].mData, frame, count);
     atomic_store_explicit(&audioFrames, frame + count, memory_order_relaxed);
     return noErr;
@@ -29,6 +38,9 @@ static void check(OSStatus status, const char *operation) {
 }
 
 static void prepareAudio(void) {
+    mach_timebase_info_data_t clock;
+    mach_timebase_info(&clock);
+    secondsPerTick = 1e-9 * clock.numer / clock.denom;
     AudioComponentDescription desc = {
         .componentType = kAudioUnitType_Output,
         .componentSubType = kAudioUnitSubType_DefaultOutput,
@@ -111,6 +123,11 @@ static void prepareAudio(void) {
         if (!image) return;
         id<MTLCommandBuffer> commands = [queue commandBuffer];
         unsigned sample = atomic_load_explicit(&audioFrames, memory_order_relaxed);
+        // Interpolate across sound buffers for smooth motion between callbacks.
+        double origin = atomic_load_explicit(&songStart, memory_order_relaxed);
+        double at = (display.targetTimestamp - origin) * sampleRate;
+        if (origin && fabs(at - sample) < .15 * sampleRate)
+            sample = (unsigned)fmax(0, at);
         encodeScene(commands, pipeline, image.texture, sample);
         [commands presentDrawable:image];
         [commands commit];
